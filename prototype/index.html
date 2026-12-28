@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connection Guard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#121418,#eef1f5);--mut:light-dark(#566070,#9aa4b4);--line:light-dark(#e2e6ec,#262d38);--panel:light-dark(#f3f5f8,#161b23);--blue:light-dark(#0a5cff,#5b8cff);--amber:light-dark(#d98c00,#c98500);--red:light-dark(#d1261d,#ff6f62);--green:light-dark(#00895a,#3ccf8e);--head:#0e1116}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1320px;margin:0 auto;padding:0 16px}
+.mut{color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--head);color:#eef1f5;border-top:6px solid #0a5cff}
+.top .wrap{display:grid;gap:14px;padding-block:18px 16px}
+.brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+.brand h1{font-size:clamp(30px,4vw,44px);font-weight:800}
+.brand p{margin:0;color:#aab4c4}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.days{display:flex;flex-wrap:wrap;gap:8px}
+.days button{min-height:44px;padding:6px 14px;border-radius:22px;border:1px solid #3a4352;background:transparent;color:#eef1f5;text-align:left;line-height:1.15}
+.days button small{display:block;color:#aab4c4;font-size:13px}
+.days button[aria-pressed=true]{background:#eef1f5;color:#0e1116;border-color:#eef1f5}
+.days button[aria-pressed=true] small{color:#4a5262}
+.clock{display:flex;flex-wrap:wrap;align-items:center;gap:10px;flex:1 1 360px}
+@media(max-width:600px){.clock input{order:5;flex-basis:100%}}
+.clock input{flex:1;accent-color:#5b8cff;min-height:44px}
+.clock output{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;min-width:4.2ch}
+.clock button,.clock select{min-height:44px;border-radius:8px;border:1px solid #3a4352;background:#1b212b;color:#eef1f5;padding:0 14px}
+.note{margin:0;font-size:13px;color:#aab4c4}
+.note b{color:#ffcf5a;font-weight:600}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><h1>Connection Guard</h1><p>SOC Duty Manager · whole JetBlue network · times in UTC</p></div>
+    <div class="ctl">
+      <div class="days" id="days" role="group" aria-label="Replay day"></div>
+      <div class="clock">
+        <button id="play" type="button" aria-label="Play the replay">Play</button>
+        <button id="next" type="button">Next alert</button>
+        <input id="t" type="range" step="1" aria-label="Replay time">
+        <output id="tnow">--:--</output>
+        <select id="speed" aria-label="Replay speed"><option value="1">1 min/step</option><option value="5" selected>5 min/step</option><option value="15">15 min/step</option></select>
+      </div>
+    </div>
+    <p class="note" id="daynote" style="color:#ffcf5a;font-weight:600"></p>
+    <p class="note" id="srcnote">Prototype. Replay of a real 2026 day from public BTS data, scored by the team's linear model (trained on 2024). Passengers are synthetic. Course project, not a JetBlue system.</p>
+  </div>
+</header>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-bottom:1px solid var(--line)}
+.kpis div{padding:12px 16px;border-left:1px solid var(--line)}
+.kpis div:first-child{border-left:0}
+.kpis b{display:block;font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.kpis span{font-size:13px;color:var(--mut)}
+.kpis .hot b{color:var(--red)}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line)}
+.tabs a{padding:12px 16px;color:var(--mut);text-decoration:none;font-weight:600;border-bottom:3px solid transparent;white-space:nowrap}
+.tabs a[aria-current=page]{color:var(--ink);border-color:var(--blue)}
+</style>
+<section class="kpis wrap" id="kpis" aria-label="Situation now"></section>
+<nav class="tabs wrap" aria-label="Views"><a href="#alerts">Live alerts</a><a href="#monitoring">Monitoring</a><a href="#method">How it works</a></nav>
+
+<style>
+.live{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:20px;padding-block:18px 40px}
+@media(max-width:860px){.live{grid-template-columns:minmax(0,1fr)}}
+.qhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.qhead h2{font-size:20px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{min-height:40px;padding:0 12px;border:0;background:transparent;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.queue{display:grid;gap:8px;max-height:calc(100vh - 120px);overflow-y:auto;padding-right:2px}
+.card{display:grid;gap:3px;text-align:left;width:100%;padding:12px 14px;border:1px solid var(--line);border-left:5px solid var(--red);border-radius:8px;background:var(--bg)}
+.card[aria-current=true]{background:var(--panel);border-color:var(--ink);border-left-color:var(--red)}
+.card.landed{border-left-color:var(--mut)}
+.card.done{border-left-color:var(--green)}
+.card .r1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card .r1 b{font-size:17px}
+.card .r2 em{font-style:normal;font-weight:800;color:var(--red)}
+.card .r3{font-size:13px;color:var(--mut)}
+.pill{font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--panel);white-space:nowrap}
+.pill.air{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.pill.ok{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.empty{padding:24px;border:1px dashed var(--line);border-radius:8px;color:var(--mut)}
+</style>
+<main id="v-alerts" class="view wrap">
+  <div class="live">
+    <aside>
+      <div class="qhead"><h2>Aircraft on alert</h2>
+        <div class="seg" role="group" aria-label="Show"><button type="button" data-f="active" aria-pressed="true">Now</button><button type="button" data-f="all" aria-pressed="false">Whole day so far</button></div>
+      </div>
+      <div class="queue" id="queue"><div class="empty">Loading the replay day…</div></div>
+    </aside>
+    <section id="detail" aria-live="polite"></section>
+  </div>
+</main>
+
+<style>
+#detail h2{font-size:clamp(26px,3vw,36px);font-weight:800}
+.sub{margin:4px 0 16px;color:var(--mut)}
+.blk{border-top:1px solid var(--line);padding-block:16px}
+.blk h3{font-size:17px;margin-bottom:10px}
+.tl{position:relative;margin:6px 0 4px}
+.tl .ax{position:absolute;left:0;right:0;top:44px;height:2px;background:var(--line)}
+.tl .band{position:absolute;top:36px;height:18px;border-radius:9px;background:color-mix(in srgb,var(--blue) 22%,transparent)}
+.tl .pt{position:absolute;top:37px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--blue);border:3px solid var(--bg)}
+.tl .mk{position:absolute;top:28px;width:2px;height:34px;margin-left:-1px;background:var(--mut)}
+.tl .mk.dl{background:none;border-left:2px dashed var(--red);width:0}
+.tl .lb.dl{color:var(--red);font-weight:600;background:var(--bg);padding:2px 4px;line-height:1.1;z-index:1}
+.tl .mk.act{background:var(--ink);width:4px;margin-left:-2px}
+.tl .lb{position:absolute;font-size:12px;white-space:nowrap;transform:translateX(-50%);line-height:1.2;text-align:center}
+.tl .lb.up{top:0}.tl .lb.dn{top:66px}
+.why{display:grid;gap:6px}
+.why .row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:15px}
+.why .bar{height:14px;position:relative}
+.why .bar i{position:absolute;top:0;height:14px;border-radius:3px}
+.why .bar::before{content:"";position:absolute;left:var(--z);top:-3px;bottom:-3px;width:1px;background:var(--mut)}
+.why .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.why .tot{border-top:1px solid var(--line);padding-top:6px;font-weight:800}
+@media(max-width:560px){.why .row{grid-template-columns:minmax(0,1fr) 4.5em}.why .bar{grid-column:1/-1;order:3}}
+</style>
+
+<style>
+.conn{border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.conn .h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;align-items:baseline}
+.conn .h b{font-size:18px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--mut);margin:6px 0 12px}
+.facts strong{color:var(--ink)}
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:620px){.opts{grid-template-columns:minmax(0,1fr)}}
+.opt{display:grid;gap:2px;text-align:left;padding:10px 12px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.opt .n{font-weight:800}
+.opt .c{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.opt .f{font-size:12px;color:var(--mut)}
+.opt.rec{border:2px solid var(--blue);background:color-mix(in srgb,var(--blue) 7%,var(--bg))}
+.opt.rec .n::after{content:" · recommended";color:var(--blue);font-weight:600;font-size:13px}
+.opt[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.opt[aria-pressed=true] .f,.opt[aria-pressed=true] .n::after{color:inherit}
+.decided{margin-top:10px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.decided button,.lnk{border:0;background:none;color:var(--blue);text-decoration:underline;padding:6px 0;min-height:32px}
+.out{margin-top:10px;padding:8px 12px;border-radius:8px;font-size:14px;background:var(--panel)}
+.out.bad{background:color-mix(in srgb,var(--red) 12%,var(--bg))}
+.out.good{background:color-mix(in srgb,var(--green) 12%,var(--bg))}
+.pax{margin-top:8px;font-size:14px}
+.pax table{width:100%;border-collapse:collapse}
+.pax td,.pax th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
+.pax th{font-weight:600;color:var(--mut)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(560px,calc(100vw - 32px));background:var(--head);color:#eef1f5;padding:12px 16px;border-radius:10px;box-shadow:0 8px 30px #0005;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+#toast b{color:#8fb0ff}
+</style>
+
+<style>
+.mon{padding-block:20px 48px;display:grid;gap:28px}
+.mon h2{font-size:clamp(26px,3vw,36px);font-weight:800}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.big div{background:var(--panel);border-radius:10px;padding:14px 16px}
+.big b{display:block;font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.big span{font-size:14px;color:var(--mut)}
+.big .acc b{color:var(--blue)}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:240px;overflow:visible}
+.chart svg text{fill:var(--mut);font-size:12px}
+.tip{position:absolute;pointer-events:none;background:var(--head);color:#eef1f5;font-size:13px;padding:6px 10px;border-radius:6px;white-space:nowrap;opacity:0}
+.legend{display:flex;gap:16px;font-size:14px;margin:4px 0 6px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.checks{display:grid;gap:8px;padding:0;margin:0;list-style:none}
+.checks li{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:10px;align-items:baseline}
+.st{font-size:12px;font-weight:800;padding:2px 8px;border-radius:10px;text-align:center}
+.st.ok{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.st.warn{background:color-mix(in srgb,var(--amber) 18%,transparent);color:var(--amber)}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+.tbl th{color:var(--mut);font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<main id="v-monitoring" class="view wrap" hidden>
+  <div class="mon">
+    <div><h2 id="m-title">Monitoring</h2><p class="sub" id="m-sub"></p></div>
+    <div class="big" id="m-big"></div>
+    <div class="two">
+      <section><h3>Prediction error per day, 2026</h3><p class="mut" style="margin:4px 0 0;font-size:14px">Mean absolute error of the predicted arrival delay, minutes. Lower is better.</p>
+        <div class="legend"><span><i style="background:var(--blue)"></i>Linear model</span><span><i style="background:var(--amber)"></i>Simple rule (arrival = departure delay)</span></div>
+        <div class="chart" id="c-mae"></div></section>
+      <section><h3>Broken connections caught, per week, 2026</h3><p class="mut" style="margin:4px 0 0;font-size:14px">Share of connections that really broke and had an alert at wheels-off.</p>
+        <div class="legend"><span><i style="background:var(--blue)"></i>Linear model</span><span><i style="background:var(--amber)"></i>Simple rule</span></div>
+        <div class="chart" id="c-rec"></div></section>
+    </div>
+    <div class="two">
+      <section><h3>Model health</h3><ul class="checks" id="m-checks"></ul></section>
+      <section><h3>Decisions this shift</h3><div class="scroll"><table class="tbl stack" id="m-dec"></table></div></section>
+    </div>
+  </div>
+</main>
+
+<style>
+.meth{padding-block:20px 56px;display:grid;gap:26px;max-width:900px}
+.meth h2{font-size:clamp(26px,3vw,36px);font-weight:800}
+.meth h3{font-size:19px;margin-bottom:6px}
+.meth p,.meth li{max-width:70ch}
+.steps{display:grid;gap:8px;padding:0;margin:0;list-style:none;counter-reset:s}
+.steps li{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:10px}
+.steps li::before{counter-increment:s;content:counter(s);width:2em;height:2em;border-radius:50%;background:var(--blue);color:#fff;font-weight:800;display:grid;place-items:center}
+.costs td:last-child{color:var(--mut)}
+</style>
+<main id="v-method" class="view wrap" hidden>
+  <div class="meth">
+    <div><h2>How to read an alert, and what to do with it</h2>
+      <p class="sub">An alert fires the moment an inbound aircraft takes off, when the model's predicted arrival leaves less than 30 minutes to reach a connecting flight. You have about 90 minutes (median) before that connection departs.</p></div>
+    <section><h3>Your routine</h3>
+      <ol class="steps">
+        <li><span>Open the aircraft at the top of the list: it has the earliest connection departing. In the replay, Next alert jumps to the next take-off that raises one.</span></li>
+        <li><span>Check the predicted arrival and its likely range. The blue band is where the real arrival lands 8 times in 10.</span></li>
+        <li><span>Read the three main reasons. If one looks wrong to you (for example a taxi-out you know was short), trust your judgement and choose no action.</span></li>
+        <li><span>For each connection, compare the three options. The cheapest is marked as recommended; you decide.</span></li>
+        <li><span>Click the option. The decision is logged and the Airport Operations Manager of that hub is notified to act (hold the gate or rebook).</span></li>
+      </ol></section>
+    <section><h3>How each figure is computed</h3>
+      <div class="scroll"><table class="tbl costs stack"><thead><tr><th>Figure</th><th>Formula</th><th>Source</th></tr></thead><tbody>
+        <tr><td>Chance to miss</td><td>Share of past errors of the model (2025) large enough to push the arrival past the connection deadline</td><td>Linear model errors, 2025, by size of predicted delay</td></tr>
+        <tr><td>No action</td><td>passengers × $350 × chance to miss</td><td>WP1: hotel, meals and re-accommodation per stranded passenger</td></tr>
+        <tr><td>Hold</td><td>minutes × $100.76 + passengers × $350 × chance to miss even after the hold. The hold length shown is the shortest that gives at least an 80% chance of making the connection (up to 60 min)</td><td>A4A 2024: average cost of one block minute, US passenger airlines</td></tr>
+        <tr><td>Rebook</td><td>passengers × $250, onto the next JetBlue flight on the same route. Done now rather than at the desk after the miss: same next flight, lower cost than the $350 of a stranded passenger. Rebooking pays when the chance to miss is above 71% ($250 ÷ $350)</td><td>Switchfly IROP brief: average US cost of rebooking a passenger, transport included</td></tr>
+        <tr><td>Passengers</td><td>Synthetic: 34 connecting passengers per aircraft, spread at random over all the outbound flights it could connect to (about 3 to 5 per connection)</td><td>WP1: 160 seats × 85% load × 25% connecting. Production reads real bookings, pseudonymised</td></tr>
+      </tbody></table></div></section>
+    <section><h3>When it is wrong, and who to call</h3>
+      <ul>
+        <li><b>False alarm</b> (the aircraft makes up time): about 4 in 10 alerts. Rebooking passengers who would have made it wastes $250 each, so when the chance to miss is borderline the screen recommends no action or a short hold instead.</li>
+        <li><b>Missed alert</b> (a connection breaks with no alert): about 1 in 10 broken connections. The usual rebooking process still applies.</li>
+        <li><b>The screen looks wrong or stale</b> (no alerts on a bad-weather day, old forecasts): call the data platform on-call. Health checks are on the Monitoring tab.</li>
+        <li><b>A reason makes no sense</b>: log it with the decision; the data science team reviews the logs every week.</li>
+      </ul></section>
+    <section><h3>Where the numbers come from</h3>
+      <p>The alert service scores each flight at wheels-off and writes the alert to the operations database. This screen reads it through an API (<code>GET /alerts?since=…</code>); other systems, such as the rebooking tool, can read the same alerts. The model is retrained every month on the last 12 months and replaces the current one only if it is not worse on the latest month.</p>
+      <p class="mut" style="font-size:14px">Limits: the outbound flight is assumed to leave on time; a hold also delays the other passengers of the held flight, which is not counted; seats on the next flight are not checked, so a rebooking may need more than one flight (production would ask the reservation system for availability); costs per passenger are industry averages, not JetBlue's own. The business case counts 10 passengers per candidate connection, an upper bound: spread evenly as here, dollar values would be about 60% lower (disclosed in WP1 and WP3).</p></section>
+  </div>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const C={hold:100.76,miss:350,rebook:250,target:0.2,maxHold:60,resolve:0.7,conPax:34};   // 34 = 160 seats x 85% load x 25% connecting (WP1)
+const rng=seed=>{let s=seed>>>0||1;return()=>(s=(s*1664525+1013904223)>>>0)/4294967296};
+const MIN=6e4;
+const hm=ms=>new Date(ms).toISOString().slice(11,16)+'Z';
+const usd=v=>'$'+Math.round(v).toLocaleString('en-US');
+const sg=v=>{const r=Math.round(v);return r===0?'0':(r<0?'−':'+')+Math.abs(r)};
+const pct=(v,d=0)=>(100*v).toFixed(d)+'%';
+const pp=v=>v>=.99?'>99%':v<=.01?'<1%':pct(v);
+const KIND={calm:'Calm day',typical:'Typical day',worst:'Worst day'};
+const NOTE={'2026-01-24':'First day of the 24–26 January winter storm: reduced schedule.','2026-01-26':'Day after the 24–26 January winter storm: nearly half of JetBlue flights cancelled (FlightAware). Only completed flights are in the data.'};
+let D,DAY,ALERTS=[],clock=0,t0=0,t1=0,sel=null,timer=null,filt='active',DEC={},openPax=new Set();
+
+/* ---------- uncertainty: 2025 error quantiles, by predicted delay ---------- */
+function bandQ(pred){const e=D.bands.edges;let b=0;while(b<e.length&&pred>=e[b])b++;return D.bands.bands[b].q}
+function cdf(q,x){if(x<=q[0])return .005;if(x>=q[98])return .995;let i=0;while(q[i+1]<x)i++;const a=q[i],b=q[i+1];return (i+1+(b>a?(x-a)/(b-a):1))/100}
+function econ(c){
+  const f=c.I,q=bandQ(f.pred);
+  const P=H=>1-cdf(q,c.sb-30+H-f.pred);           // P(actual buffer after an H-min hold < 30)
+  c.p0=P(0);c.none=c.pax*C.miss*c.p0;
+  // hold: the shortest hold that gives at least an 80% chance of making the connection
+  let b=null;for(let H=1;H<=C.maxHold;H++){const p=P(H);if(p<=C.target){b={H,v:H*C.hold+c.pax*C.miss*p,p};break}}
+  c.hold=b;
+  // rebook now (proactive) vs. rebooking at the desk after the miss (included in the $350): same next flight, lower cost
+  c.reb=c.pax*C.rebook;
+  c.rec=[['none',c.none],['hold',b?b.v:Infinity],['rebook',c.reb]].sort((x,y)=>x[1]-y[1])[0][0];
+}
+
+// once the outbound has left, the connection is lost for sure: only rebooking remains
+const gone=c=>c.to<=clock;
+const noneNow=c=>gone(c)?c.pax*C.miss:c.none;
+const recNow=c=>gone(c)?'rebook':c.rec;
+
+/* ---------- load ---------- */
+fetch('data.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(init)
+  .catch(e=>{$('#queue').innerHTML=`<div class="empty">Could not load the replay data (${esc(e.message)}).</div>`});
+
+function init(d){
+  D=d;
+  if(d.sample)$('#srcnote').insertAdjacentHTML('afterbegin','<b>Sample data for layout only, not the real 2026 export.</b> ');
+  $('#days').innerHTML=d.days.map((x,i)=>`<button type="button" data-i="${i}" aria-pressed="false">${KIND[x.kind]||esc(x.kind)}<small>${new Date(x.date+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}</small></button>`).join('');
+  $$('#days button').forEach(b=>b.onclick=()=>pickDay(+b.dataset.i));
+  pickDay(Math.max(0,d.days.findIndex(x=>x.kind==='worst')));
+  route();
+}
+
+function pickDay(i){
+  stop();DAY=D.days[i];$('#daynote').textContent=NOTE[DAY.date]||'';sel=null;openPax.clear();DEC=DEC[DAY.date]?DEC:{...DEC,[DAY.date]:{}};
+  $$('#days button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===i));
+  const F=new Map();
+  for(const f of DAY.flights){f.tw=Date.parse(f.woff);f.ts=Date.parse(f.sarr);f.ta=f.ts+f.arr*MIN;f.tp=f.ts+f.pred*MIN;f.conns=[];f.other=0;F.set(f.id,f)}
+  // passengers: each aircraft carries 34 connecting passengers (WP1), spread at random over every outbound flight it could connect to
+  const byO=new Map();for(const f of DAY.flights){f.td=Date.parse(f.sdep);(byO.get(f.o)||byO.set(f.o,[]).get(f.o)).push(f)}
+  const PAX=new Map();
+  for(const f of DAY.flights){const cand=(byO.get(f.d)||[]).filter(g=>{const b=(g.td-f.ts)/MIN;return b>=40&&b<=300});f.ncand=cand.length;
+    if(!cand.length)continue;const r=rng(f.id*7919),al=new Map();for(let k=0;k<C.conPax;k++){const g=cand[Math.floor(r()*cand.length)];al.set(g.id,(al.get(g.id)||0)+1)}PAX.set(f.id,al)}
+  for(const c of DAY.conns){c.I=F.get(c.in);c.O=F.get(c.out);if(!c.I||!c.O)continue;c.to=Date.parse(c.O.sdep);c.key=c.in+'-'+c.out;
+    c.pax=PAX.get(c.in)?.get(c.out)||0;
+    if(c.al&&c.pax){econ(c);c.I.conns.push(c)}else c.I.other++}
+  ALERTS=DAY.flights.filter(f=>f.conns.length);
+  for(const f of ALERTS){f.conns.sort((a,b)=>a.to-b.to);f.first=f.conns[0].to}
+  t0=Math.min(...ALERTS.map(f=>f.tw))-60*MIN;t1=Math.max(...ALERTS.map(f=>f.ta))+60*MIN;
+  // open mid-use: the moment with the most aircraft in the air on alert
+  let best=t0,bn=-1;for(let t=t0;t<=t1;t+=10*MIN){const n=ALERTS.filter(f=>f.tw<=t&&t<f.ta).length;if(n>bn){bn=n;best=t}}
+  const r=$('#t');r.min=0;r.max=Math.round((t1-t0)/MIN);r.value=Math.round((best-t0)/MIN);
+  setClock(best);
+}
+
+/* ---------- clock ---------- */
+function setClock(t){clock=t;$('#tnow').textContent=hm(t);$('#t').value=Math.round((t-t0)/MIN);render()}
+$('#t').oninput=e=>{stop();setClock(t0+e.target.value*MIN)};
+function stop(){clearInterval(timer);timer=null;$('#play').textContent='Play'}
+$('#play').onclick=()=>{if(timer)return stop();$('#play').textContent='Pause';
+  timer=setInterval(()=>{const n=clock+(+$('#speed').value)*MIN;if(n>t1)return stop();setClock(n)},400)};
+$('#next').onclick=()=>{stop();const n=ALERTS.filter(f=>f.tw>clock).sort((a,b)=>a.tw-b.tw)[0];
+  if(!n){toast('No more alerts on this day.');return}sel=n;setClock(n.tw)};
+$$('.seg button').forEach(b=>b.onclick=()=>{filt=b.dataset.f;$$('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderQueue()});
+
+const dec=()=>DEC[DAY.date];
+const nextOut=f=>{const c=f.conns.find(c=>c.to>clock);return c?c.to:Infinity};
+const visible=()=>ALERTS.filter(f=>f.tw<=clock&&(filt==='all'||clock<f.ta+60*MIN))
+  .sort((a,b)=>((a.ta<=clock)-(b.ta<=clock))||nextOut(a)-nextOut(b));
+
+function render(){renderKpis();renderQueue();renderDetail();if(!$('#v-monitoring').hidden)renderMon()}
+
+function renderKpis(){
+  const air=ALERTS.filter(f=>f.tw<=clock&&clock<f.ta);
+  const open=air.flatMap(f=>f.conns).filter(c=>!dec()[c.key]);
+  const n=Object.keys(dec()).length;
+  $('#kpis').innerHTML=[
+    ['hot',air.length,'aircraft in the air on alert'],
+    ['',open.length,'connections waiting for a decision'],
+    ['',open.reduce((s,c)=>s+c.pax,0),'passengers in those connections'],
+    ['',usd(open.reduce((s,c)=>s+noneNow(c),0)),'expected cost if nobody acts'],
+    ['',n,'decisions logged this shift']
+  ].map(([k,v,l])=>`<div class="${k}"><b>${v}</b><span>${l}</span></div>`).join('');
+}
+
+function renderQueue(){
+  const L=visible();
+  if(!L.length){lastQ='';$('#queue').innerHTML='<div class="empty">No aircraft on alert at this time. Move the clock or press Play.</div>';return}
+  if(!sel||!L.includes(sel))sel=L[0];
+  const html=L.map(f=>{
+    const landed=f.ta<=clock,nd=f.conns.filter(c=>dec()[c.key]).length,done=nd===f.conns.length;
+    const pax=f.conns.reduce((s,c)=>s+c.pax,0),exp=f.conns.filter(c=>!dec()[c.key]).reduce((s,c)=>s+noneNow(c),0);
+    const pill=landed?`<span class="pill">Landed ${hm(f.ta)}</span>`:done?'<span class="pill ok">Decided</span>':`<span class="pill air">${nd?nd+' of '+f.conns.length+' decided':'Needs decision'}</span>`;
+    return `<button type="button" class="card${landed?' landed':done?' done':''}" data-id="${f.id}" aria-current="${f===sel}">
+      <span class="r1"><b>${esc(f.fl)} · ${esc(f.o)} → ${esc(f.d)}</b>${pill}</span>
+      <span class="r2">Arrives ~${hm(f.tp)} <em>${sg(f.pred)} min</em> <span class="mut">(likely ${sg(f.p10)} to ${sg(f.p90)})</span></span>
+      <span class="r3">${f.conns.length} connection${f.conns.length>1?'s':''} · ${pax} passengers · ${usd(exp)} at stake · ${nextOut(f)<Infinity?'next departs '+hm(nextOut(f)):'all outbound flights have left'}</span></button>`}).join('');
+  if(html!==lastQ){lastQ=html;$('#queue').innerHTML=html}
+}
+
+let lastQ='',lastD='';
+// one listener each: clicks keep working while the replay redraws the screen
+$('#queue').addEventListener('click',e=>{const b=e.target.closest('.card');if(!b)return;sel=ALERTS.find(f=>f.id===+b.dataset.id);renderQueue();renderDetail();
+  if(matchMedia('(max-width:860px)').matches)$('#detail').scrollIntoView({behavior:'smooth'})});
+$('#detail').addEventListener('click',e=>{const t=e.target.closest('button');if(!t||t.disabled)return;
+  if(t.dataset.a)decide(t.dataset.k,t.dataset.a);
+  else if(t.dataset.undo){delete dec()[t.dataset.undo];render()}
+  else if(t.dataset.pax){const k=t.dataset.pax;openPax.has(k)?openPax.delete(k):openPax.add(k);renderDetail()}});
+
+/* ---------- detail ---------- */
+function timeline(f){
+  const lo=Math.min(f.ts,f.ts+f.p10*MIN)-20*MIN;
+  const hiT=Math.max(f.ts+f.p90*MIN,...f.conns.map(c=>c.to),f.ta<=clock?f.ta:0)+15*MIN;
+  const x=t=>(100*(t-lo)/(hiT-lo)).toFixed(2)+'%';
+  const p10=f.ts+f.p10*MIN,p90=f.ts+f.p90*MIN;
+  let h=`<div class="ax"></div><div class="band" style="left:${x(p10)};width:calc(${x(p90)} - ${x(p10)})"></div>`;
+  h+=`<div class="mk" style="left:${x(f.ts)}"></div><div class="lb dn" style="left:${x(f.ts)}">Scheduled<br>${hm(f.ts)}</div>`;
+  h+=`<div class="pt" style="left:${x(f.tp)}"></div><div class="lb up" style="left:${x(f.tp)}"><b>Predicted ${hm(f.tp)}</b><br>${hm(p10)} to ${hm(p90)}</div>`;
+  const sh=f.conns.slice(0,4);
+  sh.forEach((c,k)=>{const dl=c.to-30*MIN;h+=`<div class="mk dl" style="left:${x(dl)};height:${78+k*18}px"></div><div class="lb dl" style="left:${x(dl)};top:${104+k*18}px">${esc(c.O.fl)}: land by ${hm(dl)}</div>`});
+  if(f.ta<=clock)h+=`<div class="mk act" style="left:${x(f.ta)}"></div><div class="lb" style="left:${x(f.ta)};top:${104+sh.length*18}px;font-weight:800">Landed ${hm(f.ta)}</div>`;
+  const H=104+(sh.length+(f.ta<=clock?1:0))*18+4;
+  return `<div class="tl" style="height:${H}px" role="img" aria-label="Scheduled arrival ${hm(f.ts)}, predicted ${hm(f.tp)}, likely between ${hm(p10)} and ${hm(p90)}">${h}</div>
+  <p class="mut" style="margin:0;font-size:13px">Blue band: where the aircraft will likely land (8 times in 10). Red dashed lines: the latest landing time that still leaves passengers 30 minutes to reach each connecting flight. Band to the right of a red line = that connection is at risk.</p>`;
+}
+function why(f){
+  const L=D.labels,ent=Object.entries(f.f).filter(([g])=>g!=='constant'&&g!=='dep_delay');
+  ent.sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));
+  const top=ent.slice(0,3),rest=f.pred-f.dep-top.reduce((s,[,v])=>s+v,0);
+  // waterfall: start from the departure delay, each row moves the running total, last row is the prediction
+  const lv=Math.round(f.dep),left=lv>0?`Left ${lv} min late`:lv<0?`Left ${-lv} min early`:'Left on time';
+  const rows=[[`${left} (the simple rule stops here)`,0,f.dep,'base'],
+    ...top.map(([g,v])=>[L[g]||g,v]),['Everything else, incl. average catch-up in the air',rest]];
+  let cum=f.dep;for(const r of rows.slice(1)){r[2]=cum;cum+=r[1];r.splice(1,2,r[2],cum)}
+  rows.push(['Predicted arrival delay',0,f.pred,'tot']);
+  const xs=rows.flatMap(r=>[r[1],r[2]]),lo=Math.min(0,...xs),hi=Math.max(1,...xs),X=v=>100*(v-lo)/(hi-lo);
+  return `<div class="why" style="--z:${X(0).toFixed(1)}%">${rows.map(([l,a,b,k])=>{const v=b-a,col=k==='base'?'var(--mut)':k==='tot'?'var(--ink)':v>=0?'var(--red)':'var(--blue)';
+    return `<div class="row${k==='tot'?' tot':''}"><span>${esc(l)}</span><span class="bar"><i style="left:${X(Math.min(a,b)).toFixed(1)}%;width:${Math.max(.6,Math.abs(X(b)-X(a))).toFixed(1)}%;background:${col}"></i></span><span class="v">${k?sg(b):sg(v)} min</span></div>`}).join('')}</div>
+  <p class="mut" style="margin:6px 0 0;font-size:13px">Exact contributions of the linear model. Start from the departure delay (grey); red rows add delay, blue rows remove it; the black bar is the prediction.</p>`;
+}
+function hub(c){return c.I.d}
+function outcome(c){
+  const f=c.I;if(f.ta>clock)return '';
+  const d=dec()[c.key],od=c.O.dep||0;
+  if(d&&d.a==='rebook')return `<div class="out good">Passengers rebooked${c.nx?' on '+esc(c.nx.fl)+' at '+hm(Date.parse(c.nx.sdep)):''}. Cost ${usd(c.reb)}. Without action the connection was ${c.br?'<b>missed</b>':'made'} (real buffer ${Math.round(c.ab)} min).</div>`;
+  const buf=d&&d.a==='hold'?c.ab-od+Math.max(od,d.H):c.ab,ok=buf>=30;
+  const cost=(d&&d.a==='hold'?d.H*C.hold:0)+(ok?0:c.pax*C.miss);
+  return `<div class="out ${ok?'good':'bad'}">Landed ${hm(f.ta)} (${sg(f.arr)} min). ${ok?'Connection made':'<b>Connection missed</b>'}, real buffer ${Math.round(buf)} min${d&&d.a==='hold'?` with the ${d.H}-min hold`:''}. Realised cost ${usd(cost)}.</div>`;
+}
+function paxList(c){
+  let s=0;for(const ch of c.key)s=(s*31+ch.charCodeAt(0))>>>0;
+  const rnd=()=>(s=(s*1664525+1013904223)>>>0)/4294967296,A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const rows=[];for(let i=0;i<c.pax;i++){const code=Array.from({length:6},()=>A[Math.floor(rnd()*A.length)]).join('');const r=rnd();
+    rows.push(`<tr><td>${code.slice(0,2)}••${code.slice(4)}</td><td>${r<.08?'Mint (business)':r<.3?'Even More Space':'Core (economy)'}</td><td>${rnd()<.18?'Mosaic':'—'}</td><td>${esc(c.O.d)}</td></tr>`)}
+  return `<div class="pax"><p class="mut" style="margin:0 0 4px;font-size:13px">Synthetic, pseudonymised booking references: 34 connecting passengers per aircraft (WP1), spread over its possible connections. BTS data has no passengers; production reads real bookings.</p><div class="scroll"><table><thead><tr><th>Booking</th><th>Class</th><th>Loyalty</th><th>Going to</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;
+}
+function connCard(c){
+  const d=dec()[c.key],past=gone(c),rec=recNow(c);
+  const opt=(a,name,cost,form)=>`<button type="button" class="opt${rec===a?' rec':''}" data-k="${c.key}" data-a="${a}" aria-pressed="${!!d&&d.a===a}"${d||(a==='hold'&&(past||!c.hold))?' disabled':''}><span class="n">${name}</span><span class="c">${cost==null?'—':usd(cost)}</span><span class="f">${form}</span></button>`;
+  const nw=c.nx?(Date.parse(c.nx.sdep)-c.to)/36e5:0;
+  const nx=c.nx?`${esc(c.nx.fl)} at ${hm(Date.parse(c.nx.sdep))}${nw>=6?`, ${Math.round(nw)} h later`:''}`:'partner airline (no JetBlue flight within 24 h)';
+  return `<div class="conn"><div class="h"><b>${esc(c.O.fl)} to ${esc(c.O.d)}</b><span class="mut">departs ${hm(c.to)} from ${esc(hub(c))}</span></div>
+  <div class="facts"><span>Planned buffer <strong>${Math.round(c.sb)} min</strong></span><span>Predicted buffer <strong>${Math.round(c.pb)} min</strong></span><span>Chance to miss <strong>${pp(c.p0)}</strong></span><span><strong>${c.pax}</strong> passenger${c.pax>1?'s':''}</span>${past?'<span style="color:var(--red);font-weight:800">Already departed</span>':''}</div>
+  <div class="opts">
+    ${opt('none','No action',noneNow(c),past?`${c.pax} × $350, connection already lost`:`${c.pax} × $350 × ${pp(c.p0)} chance to miss`)}
+    ${opt('hold',past||!c.hold?'Hold':`Hold ${c.hold.H} min`,past||!c.hold?null:c.hold.v,past?'not possible: the flight has left':!c.hold?`would need more than ${C.maxHold} min`:`${c.hold.H} × $100.76 + ${c.pax} × $350 × ${pp(c.hold.p)} remaining risk`)}
+    ${opt('rebook','Rebook',c.reb,`${c.pax} × $250 · onto ${nx} (seats not checked)`)}
+  </div>
+  ${d?`<div class="decided"><span>Decided at ${hm(d.t)}: <b>${d.a==='hold'?'hold '+esc(c.O.fl)+' '+d.H+' min':d.a==='rebook'?'rebook '+c.pax+' passengers':'no action'}</b> · Airport Operations Manager ${esc(hub(c))} notified</span><button type="button" data-undo="${c.key}">Undo</button></div>`:past?`<div class="decided" style="color:var(--red)">${esc(c.O.fl)} left at ${hm(c.to)}${c.to<=c.I.tw?', before this aircraft even took off':''}: the connection is lost, rebook the passengers now so they are not queuing at landing.</div>`:''}
+  ${outcome(c)}
+  <button type="button" class="lnk" data-pax="${c.key}" aria-expanded="${openPax.has(c.key)}">${openPax.has(c.key)?'Hide':'Show'} the ${c.pax} passenger${c.pax>1?'s':''}</button>
+  ${openPax.has(c.key)?paxList(c):''}</div>`;
+}
+function renderDetail(){
+  const f=sel;
+  if(!f||!visible().includes(f)){lastD='';$('#detail').innerHTML='<div class="empty">Pick an aircraft from the list.</div>';return}
+  const html=`<h2>${esc(f.fl)} · ${esc(f.o)} → ${esc(f.d)}</h2>
+  <p class="sub">${f.tail?'Aircraft '+esc(f.tail)+' · ':''}took off ${hm(f.tw)}, ${Math.round(f.dep)>0?Math.round(f.dep)+' min late':Math.round(f.dep)<0?-Math.round(f.dep)+' min early':'on time'}, taxi-out ${Math.round(f.taxi)} min · alert raised at wheels-off</p>
+  <div class="blk"><h3>Arrival at ${esc(f.d)}: ${sg(f.pred)} min, likely ${sg(f.p10)} to ${sg(f.p90)}</h3>${timeline(f)}</div>
+  <div class="blk"><h3>Why the model expects ${sg(f.pred)} min</h3>${why(f)}</div>
+  <div class="blk"><h3>${f.conns.length} connection${f.conns.length>1?'s':''} at risk${f.other?` <span class="mut" style="font-weight:400">· ${f.other} other connection${f.other>1?'s':''} of this aircraft look safe</span>`:''}</h3>${f.conns.map(connCard).join('')}</div>`;
+  if(html!==lastD){lastD=html;$('#detail').innerHTML=html}
+}
+let tt;
+function toast(h){$('#toast').innerHTML=h;$('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),4000)}
+function decide(key,a){
+  const c=sel.conns.find(x=>x.key===key);
+  dec()[key]={a,H:c.hold?c.hold.H:0,t:clock,cost:a==='hold'?c.hold.v:a==='rebook'?c.reb:noneNow(c)};
+  const what=a==='hold'?`Hold ${c.O.fl} by ${c.hold?.H} min`:a==='rebook'?`Rebook ${c.pax} passengers${c.nx?' on '+c.nx.fl:''}`:'No action';
+  toast(`<b>${esc(what)}</b> logged at ${hm(clock)}. Notified to the Airport Operations Manager, ${esc(hub(c))}.`);
+  render();
+}
+
+/* ---------- monitoring ---------- */
+function lineChart(el,X,series,{fmt,mark,max,shift=0}){
+  el.innerHTML='<svg role="img"></svg><div class="tip"></div>';
+  const svg=el.querySelector('svg'),tip=el.querySelector('.tip');
+  svg.setAttribute('aria-label',series.map(s=>s.name).join(' and ')+' over 2026');
+  const draw=()=>{
+    const W=svg.clientWidth||600,H=240,m={l:40,r:12,t:12,b:26};
+    const ys=series.flatMap(s=>s.y).filter(v=>v!=null),y0=0,y1=max??Math.max(...ys)*1.1;
+    const sx=i=>m.l+(W-m.l-m.r)*i/Math.max(1,X.length-1),sy=v=>m.t+(H-m.t-m.b)*(1-(v-y0)/(y1-y0));
+    const ticks=[0,.25,.5,.75,1].map(k=>y0+k*(y1-y0));
+    let h=ticks.map(v=>`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${sy(v)+4}" text-anchor="end">${fmt(v)}</text>`).join('');
+    const M=X.map(d=>new Date(Date.parse(d+'T12:00:00Z')+shift*864e5));const months=[];M.forEach((d,i)=>{if((i===0||d.getUTCMonth()!==M[i-1].getUTCMonth())&&(!months.length||i-months.at(-1)>=3)&&(i===0||i<X.length-2))months.push(i)});
+    h+=months.map(i=>`<text x="${sx(i)}" y="${H-6}">${M[i].toLocaleDateString('en-GB',{month:'short',timeZone:'UTC'})}</text>`).join('');
+    if(mark>=0)h+=`<line x1="${sx(mark)}" x2="${sx(mark)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)" stroke-dasharray="3 3"/><text x="${sx(mark)+4}" y="${m.t+10}" style="fill:var(--ink)">replay day</text>`;
+    for(const s of series){const p=s.y.map((v,i)=>v==null?null:`${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).filter(Boolean);
+      h+=`<polyline points="${p.join(' ')}" fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round"/>`}
+    h+=`<line class="xh" y1="${m.t}" y2="${H-m.b}" stroke="var(--mut)" opacity="0"/>`;
+    h+=series.map(s=>`<circle class="dot" r="4" fill="${s.c}" stroke="var(--bg)" stroke-width="2" opacity="0"/>`).join('');
+    svg.innerHTML=h;
+    svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(X.length-1,Math.round((e.clientX-r.left-m.l)/(W-m.l-m.r)*(X.length-1))));
+      const xh=svg.querySelector('.xh');xh.setAttribute('x1',sx(i));xh.setAttribute('x2',sx(i));xh.setAttribute('opacity',1);
+      svg.querySelectorAll('.dot').forEach((d,k)=>{const v=series[k].y[i];if(v==null)return d.setAttribute('opacity',0);d.setAttribute('cx',sx(i));d.setAttribute('cy',sy(v));d.setAttribute('opacity',1)});
+      tip.innerHTML=`<b>${shift?'Week of ':''}${esc(X[i])}</b><br>`+series.map(s=>`${esc(s.name)}: ${s.y[i]==null?'–':fmt(s.y[i])}`).join('<br>');
+      tip.style.opacity=1;tip.style.left=Math.min(sx(i)+10,W-170)+'px';tip.style.top='10px'};
+    svg.onpointerleave=()=>{tip.style.opacity=0;svg.querySelectorAll('.dot,.xh').forEach(d=>d.setAttribute('opacity',0))};
+  };
+  draw();el._ro?.disconnect();el._ro=new ResizeObserver(draw);el._ro.observe(svg);
+}
+function weekly(){
+  const W=new Map();for(const r of D.daily){const d=new Date(r.date+'T12:00:00Z'),k=new Date(d-((d.getUTCDay()+6)%7)*864e5).toISOString().slice(0,10);
+    const w=W.get(k)||{tp:0,tn:0,br:0};w.tp+=r.tp;w.tn+=r.tp_naive;w.br+=r.broken;W.set(k,w)}
+  return [...W].map(([k,w])=>({k,m:w.br?w.tp/w.br:null,n:w.br?w.tn/w.br:null}));
+}
+function renderMon(){
+  const S=DAY.summary,T=D.test_2026,after=T.broken_rate*(1-C.resolve*T.recall);
+  $('#m-title').textContent=`${KIND[DAY.kind]||''}, ${new Date(DAY.date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'})}: ${pct(S.broken_rate,1)} of connections broke; the alerts caught ${pct(S.recall)}`;
+  $('#m-sub').textContent=`2026 test (${T.days} days, ${T.pairs.toLocaleString('en-US')} candidate connections) and the replay day. The model was trained on 2024 and never saw 2026.`;
+  $('#m-big').innerHTML=[
+    ['',pct(T.broken_rate,2),'connections broken in 2026 with no alerts (WP1 KPI baseline)'],
+    ['acc',pct(after,2),`expected with alerts, if 70% are acted on (catches ${pct(T.recall)} vs ${pct(T.recall_naive)} for the simple rule)`],
+    ['',`${S.aircraft_alerted} / ${S.aircraft_at_risk}`,'aircraft alerted on the replay day / aircraft that really had a broken connection'],
+    ['',pct(S.precision),'of the replay day\'s alerts were real (break-even: 15%)'],
+    ['',`${S.mae.toFixed(1)} vs ${S.mae_naive.toFixed(1)}`,'minutes of error on the replay day: model vs simple rule']
+  ].map(([k,v,l])=>`<div class="${k}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  const X=D.daily.map(r=>r.date),mark=X.indexOf(DAY.date);
+  lineChart($('#c-mae'),X,[{name:'Linear model',c:'var(--blue)',y:D.daily.map(r=>r.mae)},{name:'Simple rule',c:'var(--amber)',y:D.daily.map(r=>r.mae_naive)}],{fmt:v=>v.toFixed(0),mark});
+  const wk=weekly(),wx=wk.map(w=>w.k),wm=wx.findIndex((k,i)=>k<=DAY.date&&(wx[i+1]===undefined||wx[i+1]>DAY.date));
+  lineChart($('#c-rec'),wx,[{name:'Linear model',c:'var(--blue)',y:wk.map(w=>w.m)},{name:'Simple rule',c:'var(--amber)',y:wk.map(w=>w.n)}],{fmt:v=>pct(v),mark:wm,max:1,shift:3});
+  const cov=S.coverage,covOk=Math.abs(cov-.8)<=.08;
+  $('#m-checks').innerHTML=[
+    [S.mae<=1.5*D.model.mae_2026,`Error on the replay day ${S.mae.toFixed(1)} min, against ${D.model.mae_2026.toFixed(1)} min over the 2026 test.${S.mae>1.5*D.model.mae_2026?' Unusual day: trust the range less and call the data science team if it persists.':''}`],
+    [covOk,`Likely-arrival band held the real arrival for ${pct(cov)} of flights (target 80%).`],
+    [true,'Weather forecast loaded 38 min ago (hourly job; alarm if older than 2 h). Simulated in the replay.'],
+    [true,'Live delay feed: last event 1 min ago. Simulated in the replay.'],
+    [true,'No airport unseen in training. A new airport gets the average airport effect until the monthly retrain.'],
+    [true,'Next retrain: 1st of next month, last 12 months, kept only if not worse on the latest month.']
+  ].map(([ok,t])=>`<li><span class="st ${ok?'ok':'warn'}">${ok?'OK':'Check'}</span><span>${esc(t)}</span></li>`).join('');
+  const rows=Object.entries(dec()).map(([k,d])=>{const c=DAY.conns.find(x=>x.key===k);if(!c)return '';const landed=c.I.ta<=clock;
+    let real='in the air';if(landed){if(d.a==='rebook')real=usd(c.reb);else{const od=c.O.dep||0,buf=d.a==='hold'?c.ab-od+Math.max(od,d.H):c.ab;real=usd((d.a==='hold'?d.H*C.hold:0)+(buf>=30?0:c.pax*C.miss))+(buf>=30?' · made':' · missed')}}
+    return `<tr><td>${hm(d.t)}</td><td>${esc(c.I.fl)} → ${esc(c.O.fl)}</td><td>${d.a==='hold'?'Hold '+d.H+' min':d.a==='rebook'?'Rebook':'No action'}</td><td>${usd(d.cost)}</td><td>${real}</td></tr>`}).join('');
+  $('#m-dec').innerHTML=`<thead><tr><th>Time</th><th>Connection</th><th>Decision</th><th>Expected cost</th><th>Realised</th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="mut">No decisions yet. Take one in Live alerts.</td></tr>'}</tbody>`;
+}
+
+/* ---------- views ---------- */
+function route(){
+  const v=['alerts','monitoring','method'].includes(location.hash.slice(1))?location.hash.slice(1):'alerts';
+  for(const x of ['alerts','monitoring','method'])$('#v-'+x).hidden=x!==v;
+  $$('.tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));
+  if(v==='monitoring'&&D)renderMon();
+}
+addEventListener('hashchange',route);
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if(e.key==='ArrowRight'&&D){stop();setClock(Math.min(t1,clock+5*MIN))}if(e.key==='ArrowLeft'&&D){stop();setClock(Math.max(t0,clock-5*MIN))}});
+}
+</script>
+</body>
+</html>
