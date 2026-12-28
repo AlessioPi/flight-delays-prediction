@@ -1,0 +1,11 @@
+# Data: rebuilt by the notebooks
+raw_data/
+curated_data/
+wp3_features/
+wp3_results/
+
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+.env
+.DS_Store

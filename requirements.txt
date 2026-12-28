@@ -1,0 +1,16 @@
+pandas
+numpy
+pyarrow
+scipy
+scikit-learn
+lightgbm
+optuna
+shap
+torch
+sentence-transformers
+timezonefinder
+requests
+matplotlib
+seaborn
+joblib
+jupyter
