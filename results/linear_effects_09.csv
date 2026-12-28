@@ -1,0 +1,13 @@
+feature,group,description,effect per unit (min),mean |contribution| (min)
+DEP_DELAY,core,"Departure delay, min (the naive baseline uses only this)",0.9987470306996302,33.040306
+CRS_ELAPSED_TIME,core,"Scheduled gate-to-gate time, min",-0.5044091978355913,30.455044
+DISTANCE,core,"Route distance, miles",0.05842518411205484,29.054525
+TAXI_OUT,core,"Taxi-out time, min",1.04887497020581,7.5901885
+prev_arr_delay,rotation,"Previous leg's arrival delay, min",-0.09421296802814005,3.009361
+prev_dep_delay,rotation,"Previous leg's departure delay, min",0.1010257619066868,2.9727342
+o_traffic_share,airport_desc,Origin airport share of JetBlue movements in 2024 (train),-38.670370313719815,2.1112092
+d_lat,airport_desc,Destination airport latitude,0.18882963960476695,1.2636279
+route_bearing,airport_desc,"Initial compass bearing of the route, degrees",0.01215317126498428,1.1581615
+o_lat,airport_desc,Origin airport latitude,-0.15580562830975472,1.043245
+tz_diff_h,airport_desc,"Time-zone difference destination minus origin, hours",-1.596046218647388,1.0049666
+d_traffic_share,airport_desc,Destination airport share of JetBlue movements in 2024 (train),-15.031196071073754,0.82292277

@@ -1,0 +1,52 @@
+{
+  "test_period": "2026-01-01 to 2026-09-30",
+  "test_flights": 176373,
+  "pairs_2026": 1411529,
+  "broken_rate_2026": 0.0457,
+  "rule": "alert if predicted buffer < 30 min (no margin)",
+  "chosen_model (on 2025)": "Linear (ridge)",
+  "best_on_2026 (for information)": "Neural network",
+  "pairs": {
+    "net_M$_yr": 137.74,
+    "extra_vs_naive_M$_yr": 6.89,
+    "recall": 0.892,
+    "precision": 0.559,
+    "alerts_per_day": 377.0,
+    "broken_rate_after": 0.0172,
+    "median_lead_min": 91.0
+  },
+  "inbound_flights": {
+    "alerted_per_day": 93.8,
+    "at_risk_per_day": 65.5,
+    "recall": 0.836,
+    "precision": 0.583
+  },
+  "naive": {
+    "net_M$_yr": 130.84,
+    "recall": 0.858,
+    "precision": 0.54,
+    "flights_alerted_per_day": 93.8
+  },
+  "interval_coverage_2026": 0.768,
+  "assumptions": {
+    "pax_per_pair": 10,
+    "cost_per_pax": 350,
+    "resolve_base": 0.7,
+    "resolve_sensitivity": [
+      0.6,
+      0.785
+    ],
+    "review_cost": 15,
+    "cost_per_block_min": 100.76,
+    "hold_min": 5,
+    "hold_min_sensitivity": [
+      2,
+      10
+    ],
+    "alert_cost_$": 367.66,
+    "sources": [
+      "A4A, U.S. Passenger Carrier Delay Costs (2024: $100.76 per block minute)",
+      "WP1 corrected deck: 10 pax x $350, resolve 70% (60% / 78.5%), review $15"
+    ]
+  }
+}
