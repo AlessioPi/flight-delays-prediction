@@ -1,4 +1,0 @@
-model,"training (s, 2024)",hardware,score 1 flight (ms),"score 1,000 flights (ms)",model size (MB),libraries,"score a whole day (645 flights), s","score 10x volume per day, s"
-Linear 04.11 (chosen),21.031972837000012,CPU,41.08076400007121,60.71044800000891,0.015062,scikit-learn,0.039158238960005746,0.3915823896000575
-LightGBM 05.2,295.4,CPU,1.7933829999492445,337.8438710001319,44.189004,lightgbm,0.21790929679508508,2.179092967950851
-Network 06b.1,17.4,GPU (T4),,,0.713101,PyTorch,,

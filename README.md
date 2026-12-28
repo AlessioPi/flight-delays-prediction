@@ -6,7 +6,7 @@ The project covers the whole path from business problem to tool in use: business
 
 > University project (Data Analysis, Universidad Politécnica de Madrid). JetBlue is used as a case study on public data. The project is not affiliated with or endorsed by JetBlue.
 
-**Authors:** Alessio Pizzini, Davide Redaelli
+**Authors:** [Alessio Pizzini](https://github.com/AlessioPi), [Davide Redaelli](https://github.com/WesleySnaiper)
 
 ## Results
 
@@ -21,7 +21,7 @@ Tested on 176,373 JetBlue flights from January to September 2026 that the model 
 | Mean error of the predicted delay | 8.87 min, against 13.43 for the rule "arrives as late as it left" |
 | Estimated net value | $137.7M a year, of which $6.9M is added by the model over the simple rule |
 
-![Net value of each model over the simple rule](results/figures/business_value_08.png)
+![Net value of each model over the simple rule](docs/images/business_value.png)
 
 The chosen model is a **linear regression (ridge)**. A tuned neural network is more accurate (8.45 min) but gives the same business value, so we kept the model that explains every prediction exactly.
 
@@ -63,7 +63,6 @@ docs/         memo, final presentation and work-package decks
 notebooks/    analysis, in the order below
 src/          code shared by the wp3 notebooks (metrics, results table, encodings)
 models/       the chosen linear model, trained on 2024
-results/      tables and figures from the 2026 test
 prototype/    Connection Guard screen and its replay data
 ```
 
