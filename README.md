@@ -4,7 +4,7 @@ When an inbound aircraft is late, its passengers miss their next flight. Connect
 
 The project covers the whole path from business problem to tool in use: business case, data platform design, prediction model, and a working prototype with an adoption plan.
 
-> University project (Data Analysis, Universidad Politécnica de Madrid). JetBlue is used as a case study on public data. The project is not affiliated with or endorsed by JetBlue.
+*University project (Data Analysis, Universidad Politécnica de Madrid). JetBlue is used as a case study on public data. The project is not affiliated with JetBlue.*
 
 **Authors:** [Alessio Pizzini](https://github.com/AlessioPi), [Davide Redaelli](https://github.com/WesleySnaiper)
 
@@ -28,7 +28,7 @@ The chosen model is a **linear regression (ridge)**. A tuned neural network is m
 ### Read with care
 
 - Public data has no bookings, so connections are simulated: every pair of JetBlue flights at the same airport 40 to 300 minutes apart.
-- The dollar values assume 10 passengers per broken connection, an upper bound. At 3.9 passengers the net value falls to about $22.9M a year.
+- The dollar values assume 10 passengers per broken connection.
 - The result assumes that the Duty Manager resolves 70% of the connections correctly flagged. Seats on the next flight are not checked.
 
 The [executive memo](docs/executive_memo.pdf) discusses these limits in full.
