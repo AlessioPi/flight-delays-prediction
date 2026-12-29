@@ -85,7 +85,6 @@ prototype/    Connection Guard screen and its replay data
 | `wp3_09_explainability_scalability` | What drives each prediction, speed and cost |
 | `wp4_01_prototype_data` | Data for the prototype |
 
-Numbers match the code index in the memo. The confidence intervals quoted in the memo come from a day-level bootstrap that is not included here.
 
 ## Reproduce
 
